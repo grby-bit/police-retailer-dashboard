@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retail Intelligence Platform</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #f5f5f5;
+            color: #333;
+        }
+        .container {
+            display: grid;
+            grid-template-columns: 300px 1fr 350px;
+            height: 100vh;
+            gap: 0;
+        }
+        .sidebar {
+            background: white;
+            border-right: 1px solid #ddd;
+            overflow-y: auto;
+            padding: 20px;
+            box-shadow: 2px 0 4px rgba(0,0,0,0.05);
+        }
+        .map-container {
+            position: relative;
+            background: white;
+        }
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+        .details-panel {
+            background: white;
+            border-left: 1px solid #ddd;
+            overflow-y: auto;
+            padding: 20px;
+            box-shadow: -2px 0 4px rgba(0,0,0,0.05);
+        }
+        h2 {
+            font-size: 16px;
+            margin-bottom: 16px;
+            color: #1a1a1a;
+            border-bottom: 2px solid #0066cc;
+            padding-bottom: 8px;
+        }
+        .section {
+            margin-bottom: 20px;
+        }
+        .section-title {
+            font-size: 12px;
+            font-weight: 600;
+            color: #666;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+            letter-spacing: 0.5px;
+        }
+        select, input {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 13px;
+            background: white;
+            color: #333;
+        }
+        select:focus, input:focus {
+            outline: none;
+            border-color: #0066cc;
+            box-shadow: 0 0 0 3px rgba(0,102,204,0.1);
+        }
+        button {
+            width: 100%;
+            padding: 10px;
+            background: #0066cc;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            transition: background 0.2s;
+            margin-bottom: 8px;
+        }
+        button:hover {
+            background: #0052a3;
+        }
+        .favorite-btn {
+            background: #ffc107;
+            color: #333;
+        }
+        .favorite-btn:hover {
+            background: #ffb300;
+        }
+        .favorite-btn.active {
+            background: #ff6b6b;
+            color: white;
+        }
+        .retailer-item {
+            padding: 12px;
+            border: 1px solid #eee;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-bottom: 8px;
+            transition: all 0.2s;
+            background: white;
+        }
+        .retailer-item:hover {
+            border-color: #0066cc;
+            box-shadow: 0 2px 8px rgba(0,102,204,0.15);
+            background: #f9f9f9;
+        }
+        .retailer-item.active {
+            border-color: #0066cc;
+            background: #e6f0ff;
+        }
+        .retailer-name {
+            font-weight: 600;
+            font-size: 13px;
+            margin-bottom: 4px;
+        }
+        .retailer-info {
+            font-size: 11px;
+            color: #666;
+            line-height: 1.4;
+        }
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            background: #e8f4f8;
+            border-radius: 3px;
+            font-size: 11px;
+            color: #0066cc;
+            margin-right: 4px;
+            margin-bottom: 4px;
+        }
+        .detail-group {
+            margin-bottom: 16px;
+        }
+        .detail-label {
+            font-size: 11px;
+            color: #999;
+            text-transform: uppercase;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        .detail-value {
+            font-size: 13px;
+            color: #333;
+            line-height: 1.5;
+        }
+        .org-box {
+            background: #f5f5f5;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 8px;
+            border-left: 3px solid #0066cc;
+        }
+        .org-name {
+            font-weight: 600;
+            font-size: 12px;
+            color: #333;
+        }
+        .org-type {
+            font-size: 11px;
+            color: #666;
+        }
+        .no-data {
+            color: #999;
+            font-size: 12px;
+            font-style: italic;
+        }
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #0066cc;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        @media (max-width: 1200px) {
+            .container { grid-template-columns: 280px 1fr; }
+            .details-panel { display: none; }
+        }
+        @media (max-width: 768px) {
+            .container { grid-template-columns: 1fr; }
+            .sidebar { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="sidebar">
+            <h2>Navigation</h2>
+            <div class="section">
+                <div class="section-title">Region</div>
+                <select id="regionSelect">
+                    <option value="">All Regions</option>
+                </select>
+            </div>
+            <div class="section">
+                <div class="section-title">Police Force</div>
+                <select id="forceSelect">
+                    <option value="">All Forces</option>
+                </select>
+            </div>
+            <div class="section">
+                <div class="section-title">Tactical Area</div>
+                <select id="tacticalSelect">
+                    <option value="">All Tactical Areas</option>
+                </select>
+            </div>
+            <div class="section">
+                <div class="section-title">Ward/Neighbourhood</div>
+                <select id="wardSelect">
+                    <option value="">All Wards</option>
+                </select>
+            </div>
+            <button onclick="filterRetailers()">Search</button>
+            <button onclick="toggleFavorites()" style="background: #667eea;">Show Favorites</button>
+            
+            <h2 style="margin-top: 24px;">Partnership Organizations</h2>
+            <div class="section">
+                <div class="section-title">Type</div>
+                <select id="orgTypeSelect">
+                    <option value="">All Types</option>
+                    <option value="BID">BID (Business Improvement District)</option>
+                    <option value="BCRP">BCRP (Business Crime Reduction)</option>
+                    <option value="SHOPWATCH">SHOPWATCH Scheme</option>
+                    <option value="CSP">CSP (Community Safety)</option>
+                </select>
+            </div>
+            
+            <div id="retailerList" class="section"></div>
+        </div>
+
+        <div class="map-container">
+            <div id="map"></div>
+        </div>
+
+        <div class="details-panel">
+            <div id="detailsContent">
+                <p class="no-data">Select a retailer or partnership to view details</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    <script>
+        // Initialize map
+        const map = L.map('map').setView([52.5, -2], 5);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap',
+            maxZoom: 18
+        }).addTo(map);
+
+        // Data storage
+        let retailers = [];
+        let partnerships = [];
+        let selectedRetailer = null;
+        let showingFavorites = false;
+        let favorites = JSON.parse(localStorage.getItem('favoriteRetailers') || '[]');
+        const markers = {};
+
+        // Load mock data
+        async function loadData() {
+            try {
+                // Sample data - in production, load from Supabase
+                retailers = [
+                    { id: 1, name: 'Telford Centre', postcode: 'TF3 4BX', address: 'Woodhouse Central, Telford', lat: 52.67625853, lng: -2.44993135, police_force: 'West Mercia', tactical_area: 'Telford', ward: 'Telford', local_authority: 'Telford', csp: 'Telford', phone: '01952 238009', category: 'Shopping Mall' },
+                    { id: 2, name: 'Oakengates Premier', postcode: 'TF2 6AA', address: '9 Oxford St, Telford', lat: 52.69450438, lng: -2.45264119, police_force: 'West Mercia', tactical_area: 'Telford', ward: 'Telford', local_authority: 'Telford', csp: 'Telford', phone: '01952 613616', category: 'Convenience Store' },
+                    { id: 3, name: 'Bristol City Centre', postcode: 'BS1 3AJ', address: 'Bristol City Centre', lat: 51.4545, lng: -2.5891, police_force: 'Avon and Somerset', tactical_area: 'Bristol City Centre', ward: 'City Centre', local_authority: 'Bristol', csp: 'Bristol', phone: '0117 234 5678', category: 'Retail Hub' }
+                ];
+
+                partnerships = [
+                    { id: 'b1', name: 'Bristol Temples BID', type: 'BID', postcode: 'BS1 3AJ', members: 120, contact: 'John Smith', email: 'contact@bristoltemplsbid.co.uk', phone: '0117 234 5678', systems: ['DISC', 'Radio'] },
+                    { id: 'b2', name: 'Bristol ShopWatch', type: 'SHOPWATCH', postcode: 'BS1 5TJ', members: 100, contact: 'Peter Brown', email: 'contact@bristol-shopwatch.co.uk', phone: '0117 234 5688', systems: ['DISC', 'Radio'] },
+                    { id: 'c1', name: 'Avon and Somerset Business Crime', type: 'BCRP', postcode: 'BS2 0XQ', members: 45, contact: 'Andrew Knight', email: 'andrew.knight@avonandsomerset.police.uk', phone: '0117 927 7000', systems: ['DISC', 'Radio'] }
+                ];
+
+                populateSelects();
+                displayRetailers(retailers);
+                plotRetailers(retailers);
+            } catch (e) {
+                console.error('Error loading data:', e);
+            }
+        }
+
+        function populateSelects() {
+            const regions = [...new Set(retailers.map(r => r.local_authority))].sort();
+            const forces = [...new Set(retailers.map(r => r.police_force))].sort();
+            const tacticalAreas = [...new Set(retailers.map(r => r.tactical_area))].sort();
+            const wards = [...new Set(retailers.map(r => r.ward))].sort();
+
+            document.getElementById('regionSelect').innerHTML = '<option value="">All Regions</option>' + 
+                regions.map(r => `<option value="${r}">${r}</option>`).join('');
+            
+            document.getElementById('forceSelect').innerHTML = '<option value="">All Forces</option>' + 
+                forces.map(f => `<option value="${f}">${f}</option>`).join('');
+            
+            document.getElementById('tacticalSelect').innerHTML = '<option value="">All Tactical Areas</option>' + 
+                tacticalAreas.map(t => `<option value="${t}">${t}</option>`).join('');
+            
+            document.getElementById('wardSelect').innerHTML = '<option value="">All Wards</option>' + 
+                wards.map(w => `<option value="${w}">${w}</option>`).join('');
+        }
+
+        function filterRetailers() {
+            const region = document.getElementById('regionSelect').value;
+            const force = document.getElementById('forceSelect').value;
+            const tactical = document.getElementById('tacticalSelect').value;
+            const ward = document.getElementById('wardSelect').value;
+
+            let filtered = retailers.filter(r => {
+                return (!region || r.local_authority === region) &&
+                       (!force || r.police_force === force) &&
+                       (!tactical || r.tactical_area === tactical) &&
+                       (!ward || r.ward === ward);
+            });
+
+            displayRetailers(filtered);
+            plotRetailers(filtered);
+        }
+
+        function displayRetailers(retailerList) {
+            const list = document.getElementById('retailerList');
+            const toDisplay = showingFavorites ? retailerList.filter(r => favorites.includes(r.id)) : retailerList;
+            
+            if (toDisplay.length === 0) {
+                list.innerHTML = '<p class="no-data">No retailers found</p>';
+                return;
+            }
+
+            list.innerHTML = toDisplay.slice(0, 20).map(r => `
+                <div class="retailer-item ${selectedRetailer?.id === r.id ? 'active' : ''}" onclick="selectRetailer(${r.id})">
+                    <div class="retailer-name">${r.name}</div>
+                    <div class="retailer-info">
+                        <div>${r.postcode}</div>
+                        <div style="color: #0066cc; font-weight: 500;">${r.police_force}</div>
+                        <div>${r.category}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function plotRetailers(retailerList) {
+            // Clear existing markers
+            Object.values(markers).forEach(m => map.removeLayer(m));
+            Object.keys(markers).forEach(k => delete markers[k]);
+
+            // Plot retailers
+            retailerList.forEach(r => {
+                const marker = L.circleMarker([r.lat, r.lng], {
+                    radius: 6,
+                    fillColor: favorites.includes(r.id) ? '#ff6b6b' : '#0066cc',
+                    color: '#white',
+                    weight: 2,
+                    opacity: 0.8,
+                    fillOpacity: 0.6
+                }).bindPopup(`<strong>${r.name}</strong><br>${r.postcode}`);
+                
+                marker.on('click', () => selectRetailer(r.id));
+                markers[r.id] = marker;
+                map.addLayer(marker);
+            });
+
+            // Fit bounds
+            if (retailerList.length > 0) {
+                const bounds = L.latLngBounds(retailerList.map(r => [r.lat, r.lng]));
+                map.fitBounds(bounds, { padding: [50, 50] });
+            }
+        }
+
+        function selectRetailer(id) {
+            selectedRetailer = retailers.find(r => r.id === id);
+            if (!selectedRetailer) selectedRetailer = partnerships.find(p => p.id === id);
+            
+            displayDetails(selectedRetailer);
+            document.querySelectorAll('.retailer-item').forEach(el => el.classList.remove('active'));
+            event?.target?.closest('.retailer-item')?.classList.add('active');
+        }
+
+        function displayDetails(item) {
+            const panel = document.getElementById('detailsContent');
+            
+            if (!item) {
+                panel.innerHTML = '<p class="no-data">Select a retailer or partnership to view details</p>';
+                return;
+            }
+
+            if (item.lat) {
+                // Retailer
+                const isFavorite = favorites.includes(item.id);
+                panel.innerHTML = `
+                    <h2>${item.name}</h2>
+                    <button class="favorite-btn ${isFavorite ? 'active' : ''}" onclick="toggleFavorite(${item.id})">
+                        ${isFavorite ? '★ Remove from Favorites' : '☆ Add to Favorites'}
+                    </button>
+                    <div class="detail-group">
+                        <div class="detail-label">Address</div>
+                        <div class="detail-value">${item.address}<br>${item.postcode}</div>
+                    </div>
+                    <div class="detail-group">
+                        <div class="detail-label">Contact</div>
+                        <div class="detail-value">
+                            <a href="tel:${item.phone}" style="color: #0066cc; text-decoration: none;">${item.phone}</a>
+                        </div>
+                    </div>
+                    <div class="detail-group">
+                        <div class="detail-label">Geography</div>
+                        <div class="detail-value">
+                            <div><strong>Police Force:</strong> ${item.police_force}</div>
+                            <div><strong>Tactical Area:</strong> ${item.tactical_area}</div>
+                            <div><strong>Ward:</strong> ${item.ward}</div>
+                            <div><strong>Local Authority:</strong> ${item.local_authority}</div>
+                            <div><strong>CSP:</strong> ${item.csp}</div>
+                        </div>
+                    </div>
+                    <div class="detail-group">
+                        <div class="detail-label">Category</div>
+                        <div class="detail-value">${item.category}</div>
+                    </div>
+                    <h2 style="margin-top: 20px;">Associated Organizations</h2>
+                    <div id="associatedOrgs"></div>
+                `;
+
+                // Load associated organizations
+                const relatedOrgs = partnerships.filter(p => 
+                    p.postcode.substring(0, 2) === item.postcode.substring(0, 2)
+                );
+                
+                const orgsHtml = relatedOrgs.length > 0 ? relatedOrgs.map(o => `
+                    <div class="org-box">
+                        <div class="org-name">${o.name}</div>
+                        <div class="org-type">${o.type} • ${o.members} members</div>
+                        <div style="font-size: 11px; color: #666; margin-top: 4px;">
+                            ${o.systems.join(', ')}
+                        </div>
+                    </div>
+                `).join('') : '<p class="no-data">No organizations found for this area</p>';
+                
+                document.getElementById('associatedOrgs').innerHTML = orgsHtml;
+            } else {
+                // Partnership
+                panel.innerHTML = `
+                    <h2>${item.name}</h2>
+                    <div class="badge">${item.type}</div>
+                    <div class="detail-group">
+                        <div class="detail-label">Contact</div>
+                        <div class="detail-value">
+                            <div><strong>${item.contact}</strong></div>
+                            <div><a href="mailto:${item.email}" style="color: #0066cc; text-decoration: none;">${item.email}</a></div>
+                            <div><a href="tel:${item.phone}" style="color: #0066cc; text-decoration: none;">${item.phone}</a></div>
+                        </div>
+                    </div>
+                    <div class="detail-group">
+                        <div class="detail-label">Members</div>
+                        <div class="detail-value">${item.members} members</div>
+                    </div>
+                    <div class="detail-group">
+                        <div class="detail-label">Systems Used</div>
+                        <div class="detail-value">${item.systems.join(', ')}</div>
+                    </div>
+                `;
+            }
+        }
+
+        function toggleFavorite(id) {
+            if (favorites.includes(id)) {
+                favorites = favorites.filter(f => f !== id);
+            } else {
+                favorites.push(id);
+            }
+            localStorage.setItem('favoriteRetailers', JSON.stringify(favorites));
+            displayRetailers(showingFavorites ? retailers : retailers);
+            plotRetailers(retailers);
+            displayDetails(selectedRetailer);
+        }
+
+        function toggleFavorites() {
+            showingFavorites = !showingFavorites;
+            filterRetailers();
+        }
+
+        // Initialize
+        loadData();
+    </script>
+</body>
+</html>
