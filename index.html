@@ -251,7 +251,7 @@
 
         <div class="details-panel">
             <div id="detailsContent">
-                <p class="no-data">Select a retailer or partnership to view details</p>
+                <p class="no-data">Loading retailers...</p>
             </div>
         </div>
     </div>
@@ -273,16 +273,51 @@
         let favorites = JSON.parse(localStorage.getItem('favoriteRetailers') || '[]');
         const markers = {};
 
-        // Load mock data
+        // Parse CSV from Supabase
+        function parseCSV(csvText) {
+            const lines = csvText.trim().split('\n');
+            const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/"/g, ''));
+            const data = [];
+            
+            for (let i = 1; i < lines.length; i++) {
+                if (!lines[i].trim()) continue;
+                
+                const values = lines[i].split(',').map(v => v.trim().replace(/"/g, ''));
+                const obj = {};
+                headers.forEach((header, idx) => {
+                    obj[header] = values[idx] || '';
+                });
+                
+                // Convert lat/lng to numbers
+                obj.lat = parseFloat(obj.lat || obj.latitude || 0);
+                obj.lng = parseFloat(obj.lng || obj.longitude || 0);
+                obj.id = parseInt(obj.id || i);
+                
+                data.push(obj);
+            }
+            
+            return data;
+        }
+
+        // Load data from Supabase CSV
         async function loadData() {
             try {
-                // Sample data - in production, load from Supabase
-                retailers = [
-                    { id: 1, name: 'Telford Centre', postcode: 'TF3 4BX', address: 'Woodhouse Central, Telford', lat: 52.67625853, lng: -2.44993135, police_force: 'West Mercia', tactical_area: 'Telford', ward: 'Telford', local_authority: 'Telford', csp: 'Telford', phone: '01952 238009', category: 'Shopping Mall' },
-                    { id: 2, name: 'Oakengates Premier', postcode: 'TF2 6AA', address: '9 Oxford St, Telford', lat: 52.69450438, lng: -2.45264119, police_force: 'West Mercia', tactical_area: 'Telford', ward: 'Telford', local_authority: 'Telford', csp: 'Telford', phone: '01952 613616', category: 'Convenience Store' },
-                    { id: 3, name: 'Bristol City Centre', postcode: 'BS1 3AJ', address: 'Bristol City Centre', lat: 51.4545, lng: -2.5891, police_force: 'Avon and Somerset', tactical_area: 'Bristol City Centre', ward: 'City Centre', local_authority: 'Bristol', csp: 'Bristol', phone: '0117 234 5678', category: 'Retail Hub' }
-                ];
+                // Use CORS proxy to bypass CORS restrictions
+                const corsUrl = 'https://api.allorigins.win/get?url=' + 
+                    encodeURIComponent('https://ndwuikcdmunmgcwnjkox.supabase.co/storage/v1/object/public/Retailers/retailers_filtered.csv');
+                
+                const response = await fetch(corsUrl);
+                const data = await response.json();
+                const csvText = data.contents;
+                
+                retailers = parseCSV(csvText);
+                
+                // Filter out invalid entries
+                retailers = retailers.filter(r => r.lat && r.lng && r.lat !== 0 && r.lng !== 0);
+                
+                console.log(`Loaded ${retailers.length} retailers`);
 
+                // Mock partnerships
                 partnerships = [
                     { id: 'b1', name: 'Bristol Temples BID', type: 'BID', postcode: 'BS1 3AJ', members: 120, contact: 'John Smith', email: 'contact@bristoltemplsbid.co.uk', phone: '0117 234 5678', systems: ['DISC', 'Radio'] },
                     { id: 'b2', name: 'Bristol ShopWatch', type: 'SHOPWATCH', postcode: 'BS1 5TJ', members: 100, contact: 'Peter Brown', email: 'contact@bristol-shopwatch.co.uk', phone: '0117 234 5688', systems: ['DISC', 'Radio'] },
@@ -292,16 +327,28 @@
                 populateSelects();
                 displayRetailers(retailers);
                 plotRetailers(retailers);
+                document.getElementById('detailsContent').innerHTML = '<p class="no-data">Select a retailer to view details</p>';
             } catch (e) {
                 console.error('Error loading data:', e);
+                document.getElementById('detailsContent').innerHTML = `<p class="no-data">Error loading retailers. Please try again.</p>`;
+                
+                // Fallback to sample data if CORS fails
+                retailers = [
+                    { id: 1, name: 'Telford Centre', postcode: 'TF3 4BX', address: 'Woodhouse Central, Telford', lat: 52.67625853, lng: -2.44993135, police_force: 'West Mercia', tactical_area: 'Telford', ward: 'Telford', local_authority: 'Telford', csp: 'Telford', phone: '01952 238009', category: 'Shopping Mall' },
+                    { id: 2, name: 'Oakengates Premier', postcode: 'TF2 6AA', address: '9 Oxford St, Telford', lat: 52.69450438, lng: -2.45264119, police_force: 'West Mercia', tactical_area: 'Telford', ward: 'Telford', local_authority: 'Telford', csp: 'Telford', phone: '01952 613616', category: 'Convenience Store' },
+                    { id: 3, name: 'Bristol City Centre', postcode: 'BS1 3AJ', address: 'Bristol City Centre', lat: 51.4545, lng: -2.5891, police_force: 'Avon and Somerset', tactical_area: 'Bristol City Centre', ward: 'City Centre', local_authority: 'Bristol', csp: 'Bristol', phone: '0117 234 5678', category: 'Retail Hub' }
+                ];
+                populateSelects();
+                displayRetailers(retailers);
+                plotRetailers(retailers);
             }
         }
 
         function populateSelects() {
-            const regions = [...new Set(retailers.map(r => r.local_authority))].sort();
-            const forces = [...new Set(retailers.map(r => r.police_force))].sort();
-            const tacticalAreas = [...new Set(retailers.map(r => r.tactical_area))].sort();
-            const wards = [...new Set(retailers.map(r => r.ward))].sort();
+            const regions = [...new Set(retailers.map(r => r.local_authority || r.authority || '').filter(Boolean))].sort();
+            const forces = [...new Set(retailers.map(r => r.police_force || r.force || '').filter(Boolean))].sort();
+            const tacticalAreas = [...new Set(retailers.map(r => r.tactical_area || r.area || '').filter(Boolean))].sort();
+            const wards = [...new Set(retailers.map(r => r.ward || r.neighbourhood || '').filter(Boolean))].sort();
 
             document.getElementById('regionSelect').innerHTML = '<option value="">All Regions</option>' + 
                 regions.map(r => `<option value="${r}">${r}</option>`).join('');
@@ -323,10 +370,10 @@
             const ward = document.getElementById('wardSelect').value;
 
             let filtered = retailers.filter(r => {
-                return (!region || r.local_authority === region) &&
-                       (!force || r.police_force === force) &&
-                       (!tactical || r.tactical_area === tactical) &&
-                       (!ward || r.ward === ward);
+                return (!region || (r.local_authority === region || r.authority === region)) &&
+                       (!force || (r.police_force === force || r.force === force)) &&
+                       (!tactical || (r.tactical_area === tactical || r.area === tactical)) &&
+                       (!ward || (r.ward === ward || r.neighbourhood === ward));
             });
 
             displayRetailers(filtered);
@@ -344,11 +391,11 @@
 
             list.innerHTML = toDisplay.slice(0, 20).map(r => `
                 <div class="retailer-item ${selectedRetailer?.id === r.id ? 'active' : ''}" onclick="selectRetailer(${r.id})">
-                    <div class="retailer-name">${r.name}</div>
+                    <div class="retailer-name">${r.name || r.retailer_name || 'Unknown'}</div>
                     <div class="retailer-info">
-                        <div>${r.postcode}</div>
-                        <div style="color: #0066cc; font-weight: 500;">${r.police_force}</div>
-                        <div>${r.category}</div>
+                        <div>${r.postcode || 'N/A'}</div>
+                        <div style="color: #0066cc; font-weight: 500;">${r.police_force || r.force || 'N/A'}</div>
+                        <div>${r.category || r.type || 'Retail'}</div>
                     </div>
                 </div>
             `).join('');
@@ -364,11 +411,11 @@
                 const marker = L.circleMarker([r.lat, r.lng], {
                     radius: 6,
                     fillColor: favorites.includes(r.id) ? '#ff6b6b' : '#0066cc',
-                    color: '#white',
+                    color: '#fff',
                     weight: 2,
                     opacity: 0.8,
                     fillOpacity: 0.6
-                }).bindPopup(`<strong>${r.name}</strong><br>${r.postcode}`);
+                }).bindPopup(`<strong>${r.name || r.retailer_name || 'Retailer'}</strong><br>${r.postcode || 'N/A'}`);
                 
                 marker.on('click', () => selectRetailer(r.id));
                 markers[r.id] = marker;
@@ -383,8 +430,8 @@
         }
 
         function selectRetailer(id) {
-            selectedRetailer = retailers.find(r => r.id === id);
-            if (!selectedRetailer) selectedRetailer = partnerships.find(p => p.id === id);
+            selectedRetailer = retailers.find(r => r.id == id);
+            if (!selectedRetailer) selectedRetailer = partnerships.find(p => p.id == id);
             
             displayDetails(selectedRetailer);
             document.querySelectorAll('.retailer-item').forEach(el => el.classList.remove('active'));
@@ -395,7 +442,7 @@
             const panel = document.getElementById('detailsContent');
             
             if (!item) {
-                panel.innerHTML = '<p class="no-data">Select a retailer or partnership to view details</p>';
+                panel.innerHTML = '<p class="no-data">Select a retailer to view details</p>';
                 return;
             }
 
@@ -403,54 +450,35 @@
                 // Retailer
                 const isFavorite = favorites.includes(item.id);
                 panel.innerHTML = `
-                    <h2>${item.name}</h2>
+                    <h2>${item.name || item.retailer_name || 'Retailer'}</h2>
                     <button class="favorite-btn ${isFavorite ? 'active' : ''}" onclick="toggleFavorite(${item.id})">
                         ${isFavorite ? '★ Remove from Favorites' : '☆ Add to Favorites'}
                     </button>
                     <div class="detail-group">
                         <div class="detail-label">Address</div>
-                        <div class="detail-value">${item.address}<br>${item.postcode}</div>
+                        <div class="detail-value">${item.address || item.retailer_name || 'N/A'}<br>${item.postcode || 'N/A'}</div>
                     </div>
                     <div class="detail-group">
                         <div class="detail-label">Contact</div>
                         <div class="detail-value">
-                            <a href="tel:${item.phone}" style="color: #0066cc; text-decoration: none;">${item.phone}</a>
+                            ${item.phone ? `<a href="tel:${item.phone}" style="color: #0066cc; text-decoration: none;">${item.phone}</a>` : 'N/A'}
                         </div>
                     </div>
                     <div class="detail-group">
                         <div class="detail-label">Geography</div>
                         <div class="detail-value">
-                            <div><strong>Police Force:</strong> ${item.police_force}</div>
-                            <div><strong>Tactical Area:</strong> ${item.tactical_area}</div>
-                            <div><strong>Ward:</strong> ${item.ward}</div>
-                            <div><strong>Local Authority:</strong> ${item.local_authority}</div>
-                            <div><strong>CSP:</strong> ${item.csp}</div>
+                            ${item.police_force || item.force ? `<div><strong>Police Force:</strong> ${item.police_force || item.force}</div>` : ''}
+                            ${item.tactical_area || item.area ? `<div><strong>Tactical Area:</strong> ${item.tactical_area || item.area}</div>` : ''}
+                            ${item.ward || item.neighbourhood ? `<div><strong>Ward:</strong> ${item.ward || item.neighbourhood}</div>` : ''}
+                            ${item.local_authority || item.authority ? `<div><strong>Local Authority:</strong> ${item.local_authority || item.authority}</div>` : ''}
+                            ${item.csp ? `<div><strong>CSP:</strong> ${item.csp}</div>` : ''}
                         </div>
                     </div>
                     <div class="detail-group">
                         <div class="detail-label">Category</div>
-                        <div class="detail-value">${item.category}</div>
+                        <div class="detail-value">${item.category || item.type || 'Retail'}</div>
                     </div>
-                    <h2 style="margin-top: 20px;">Associated Organizations</h2>
-                    <div id="associatedOrgs"></div>
                 `;
-
-                // Load associated organizations
-                const relatedOrgs = partnerships.filter(p => 
-                    p.postcode.substring(0, 2) === item.postcode.substring(0, 2)
-                );
-                
-                const orgsHtml = relatedOrgs.length > 0 ? relatedOrgs.map(o => `
-                    <div class="org-box">
-                        <div class="org-name">${o.name}</div>
-                        <div class="org-type">${o.type} • ${o.members} members</div>
-                        <div style="font-size: 11px; color: #666; margin-top: 4px;">
-                            ${o.systems.join(', ')}
-                        </div>
-                    </div>
-                `).join('') : '<p class="no-data">No organizations found for this area</p>';
-                
-                document.getElementById('associatedOrgs').innerHTML = orgsHtml;
             } else {
                 // Partnership
                 panel.innerHTML = `
